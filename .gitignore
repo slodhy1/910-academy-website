@@ -1,9 +1,11 @@
-.vercel
+.vercel/
 .DS_Store
-node_modules
-.next
+node_modules/
+.next/
+.turbo/
+dist/
 out
-.env*
+.env*.local
 !.env.local.example
 *.tsbuildinfo
 supabase/.temp/
