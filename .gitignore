@@ -5,6 +5,7 @@ node_modules/
 .turbo/
 dist/
 out
+.env*
 .env*.local
 !.env.local.example
 *.tsbuildinfo
