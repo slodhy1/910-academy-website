@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="x-apple-disable-message-reformatting">
-<title>Your 910 Academy account has moved</title>
+<title>Your 910 Academy library is ready</title>
 </head>
 
 <body style="margin:0;padding:0;background-color:#f5f6f8;">
 
 <!-- Preheader -->
 <div style="display:none;max-height:0;overflow:hidden;font-size:1px;line-height:1px;color:#f5f6f8;opacity:0;">
-Your purchases now live in one place. Sign in to access them all.&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+Your library is ready - sign up with the email you used at purchase.&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
 </div>
 
 <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background-color:#f5f6f8;">
@@ -29,7 +29,7 @@ Your purchases now live in one place. Sign in to access them all.&nbsp;&nbsp;&nb
 </div>
 
 <div style="font-family:Arial,Helvetica,sans-serif;font-size:26px;font-weight:700;margin-top:12px;line-height:1.25;color:#ffffff;">
-Your account has moved.
+Your library is ready.
 </div>
 
 <div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;margin-top:8px;opacity:0.85;color:#ffffff;">
@@ -43,24 +43,21 @@ Same purchases. New home.
 <td style="padding:32px;">
 <div style="font-family:Arial,Helvetica,sans-serif;color:#0f172a;font-size:15px;line-height:1.7;">
 
-<p style="margin:0 0 16px 0;">
-We've rebuilt 910 Academy from the ground up.
-</p>
+<p style="margin:0 0 16px 0;">Hi {{firstName}},</p>
 
 <p style="margin:0 0 24px 0;">
-Every purchase you've ever made through 910 Academy is now in one place &mdash; one login, every product, lifetime access. No more digging through old emails for Vimeo links.
+We've rebuilt 910 Academy from the ground up. Every purchase you've ever made is now in one place: one login, every product, lifetime access. No more digging through old emails for Vimeo links.
 </p>
 
-<!-- Credentials box -->
+<!-- Library box -->
 <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:0 0 28px 0;">
 <tr>
 <td style="padding:20px 22px;background:#f8fafc;border-radius:10px;border:1px solid #e5e7eb;">
 <div style="font-family:Arial,Helvetica,sans-serif;font-size:11px;letter-spacing:0.12em;color:#64748b;margin-bottom:14px;">
-YOUR LOGIN
+YOUR LIBRARY
 </div>
 <div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.8;color:#0f172a;">
-<strong style="color:#64748b;font-weight:600;">Email:</strong>&nbsp;&nbsp;{{email}}<br>
-<strong style="color:#64748b;font-weight:600;">Temporary password:</strong>&nbsp;&nbsp;<span style="font-family:'Courier New',monospace;background:#ffffff;padding:3px 8px;border-radius:4px;border:1px solid #e5e7eb;">{{tempPassword}}</span>
+{{productList}}
 </div>
 </td>
 </tr>
@@ -70,15 +67,15 @@ YOUR LOGIN
 <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 28px 0;">
 <tr>
 <td style="background-color:#0f172a;border-radius:10px;">
-<a href="{{loginLink}}" style="display:inline-block;padding:14px 28px;font-family:Arial,Helvetica,sans-serif;font-size:14px;font-weight:700;color:#ffffff;text-decoration:none;letter-spacing:0.04em;">
-Access Your Account &rarr;
+<a href="{{accessLink}}" style="display:inline-block;padding:14px 28px;font-family:Arial,Helvetica,sans-serif;font-size:14px;font-weight:700;color:#ffffff;text-decoration:none;letter-spacing:0.04em;">
+Create Your Account &rarr;
 </a>
 </td>
 </tr>
 </table>
 
 <p style="margin:0 0 24px 0;">
-Sign in with the temp password above, then change it from your account settings. You can also use "Forgot password" to set a new one immediately.
+Sign up with <strong>{{email}}</strong>. That's how we'll match your library to your new account, and your purchases will appear the moment you sign in.
 </p>
 
 <!-- Divider -->
@@ -98,6 +95,24 @@ What you'll find inside
 <li style="margin:0 0 10px 0;">Bonus resources, plugin links, and downloads</li>
 <li style="margin:0 0 10px 0;">Anything new you buy in the future, in the same place</li>
 </ul>
+
+<!-- Divider -->
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:0 0 24px 0;">
+<tr>
+<td style="border-top:1px solid #e5e7eb;line-height:1px;font-size:1px;">&nbsp;</td>
+</tr>
+</table>
+
+<!-- Secondary CTA -->
+<p style="margin:0 0 8px 0;font-weight:700;font-size:15px;">
+New since you last visited
+</p>
+<p style="margin:0 0 14px 0;font-size:14px;">
+We've added new workshops and tools: Four Horsemen Part 1 + 2, the 910 Sales System, the 910 Admin Assistant, Instagram Masterclass, and more.
+</p>
+<p style="margin:0 0 24px 0;">
+<a href="{{browseLink}}" style="color:#0f172a;font-weight:700;text-decoration:underline;">Browse what's new at 910 Academy &rarr;</a>
+</p>
 
 <p style="margin:0 0 8px 0;font-size:14px;color:#64748b;">
 If anything is missing or doesn't look right, reply to this email and we'll fix it within 24 hours.

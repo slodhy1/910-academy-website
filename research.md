@@ -1,134 +1,139 @@
-# Phase B v5 research — post-purchase auth flow + signup polish
+# Phase F2 research — legacy customer migration parser + bulk grant
 
-## Change 1 — middleware redirect: ALREADY CORRECT
+## Locked plink → slug mapping (canonical full IDs)
 
-`middleware.ts` lines 60-64:
+13 GRANT entries → 9 distinct slugs. Confirmed every plink ID exists in `migration/plink-discovery.md`.
 
-```ts
-if (isAccountPage && !isAuthPage && !user) {
-  if (path === "/account" && request.nextUrl.searchParams.get("purchase") === "success") {
-    const target = new URL("/account/sign-up", request.url);
-    target.searchParams.set("purchase", "success");
-    return NextResponse.redirect(target);
-  }
-  return NextResponse.redirect(new URL("/account/login", request.url));
-}
-```
-
-The `/account?purchase=success` → `/account/sign-up?purchase=success` unauth redirect was added in Phase B v3 and remains present. **No change needed.** Plan will document it in step 1 only and move on.
-
-(Earlier `grep "purchase=success"` on the file returned nothing because the literal string isn't in the source — `searchParams.get("purchase") === "success"` is the actual matcher. False negative.)
-
-## Change 2 — "Check your email" info box
-
-`src/app/account/(auth)/sign-up/page.tsx`:
-
-| Line | Content |
-|---|---|
-| 27 | `const [info, setInfo] = useState<string | null>(null);` |
-| 33 | `setInfo(null);` |
-| 79-81 | `setInfo("Check your email to confirm your account…")` |
-| 142 | `{info && <p className="auth-info">{info}</p>}` |
-| 163 | `.auth-info { … }` (CSS rule, can stay or be removed) |
-
-**To remove**: drop the `info` state entirely (line 27, 33, 79-81), the JSX render (line 142), and optionally the CSS rule (line 163). Keeping the CSS rule is harmless dead code; removing is cleaner. Plan picks **remove the rule too** (no callers).
-
-## Change 3 — Auto sign-in via server-action redirect
-
-Current flow (client-driven):
-1. `page.tsx` calls `supabase.auth.signUp()` from the **browser** SSR client (line 47-53). Cookie written browser-side.
-2. Calls `linkCustomerToAuthUser` server action (line 63-67) which has an identity-guard verifying browser session matches claimed values.
-3. If `data.session` present → `router.push("/account")` (line 73-76). Otherwise → set `info` ("Check your email…").
-
-Spec wants the server action to do the work: signUp, link, redirect. Move signUp into the action so the SSR cookie write happens server-side and `redirect("/account")` issues an HTTP redirect with the session cookie attached. Eliminates the browser→server→browser round-trip.
-
-**Implications:**
-- The current identity-guard (lines 13-32 of `actions.ts`) becomes unnecessary — the action IS the authority that creates both records, so impersonation surface goes away.
-- The form's onSubmit calls a single server action: `await signUpAndLink({ email, password, fullName })`. On success-with-session, the action throws `redirect("/account")` — Next handles navigation, the function never returns. On error, returns `{ success: false, error }`. On no-session (defensive: email confirmation unexpectedly enabled), returns `{ success: true, needsSignIn: true }` and the client surfaces a "Account created. Please sign in to continue." error.
-- The existing `linkCustomerToAuthUser` export becomes redundant — only caller is the sign-up page. Plan: replace `linkCustomerToAuthUser` with new `signUpAndLink` (single public export).
-
-**Cookie writing in server actions**: `@supabase/ssr`'s `createServerClient` from `src/lib/supabase/server.ts` is bound to `next/headers cookies()` and DOES write cookies during server actions. The `cookies()` API in Next 15 server actions is mutable. The set-cookie headers are returned with the action's response, so the redirect carries the new session.
-
-## Change 4 — Eye toggle + 8-char/match indicators
-
-8 password inputs across 4 files:
-
-| File | Count | Roles |
+| Plink ID (full) | Slug | Notes |
 |---|---|---|
-| `(auth)/sign-up/page.tsx` | 2 | new + confirm |
-| `(auth)/login/page.tsx` | 1 | current |
-| `(auth)/reset-password/page.tsx` | 2 | new + confirm |
-| `(authed)/settings/forms.tsx` | 3 | current + new + confirm |
+| `plink_1QcbLsBgZ35gA9jqDXP8JSbf` | `jt-visuals-workshop` | active live plink |
+| `plink_1Qf2MdBgZ35gA9jqyaYf2ttB` | `jt-visuals-workshop` | legacy "JT Visuals Stack" — 386 charges |
+| `plink_1RRO7iBgZ35gA9jqKBDBaODl` | `lucid-horizon-workshop` | active |
+| `plink_1QuNQOBgZ35gA9jqgLLlOTu4` | `3d-made-easy` | active |
+| `plink_1RC7huBgZ35gA9jqSmYjhGD7` | `known-productions-workshop` | active |
+| `plink_1T7RW4BgZ35gA9jq2Su2lSph` | `instagram-masterclass` | legacy "IG Makeover Skool Discount" — 29 charges |
+| `plink_1T7i3JBgZ35gA9jq7OB9is8h` | `instagram-masterclass` | legacy $47 promo — 7 charges |
+| `plink_1TUFAsBgZ35gA9jqLaeS67Ob` | `four-horsemen-part-1` | active |
+| `plink_1TUFBlBgZ35gA9jqsEBVmujH` | `four-horsemen-part-2` | active |
+| `plink_1T2M0OBgZ35gA9jqwrf0vCKt` | `four-horsemen-part-1` | pre-order — Part 1 only per spec |
+| `plink_1Sxr6pBgZ35gA9jqaJcQNLTa` | `910-sales-system` | active |
+| `plink_1RhJb8BgZ35gA9jq09fQh1JP` | `910-admin-assistant` | active ($299) |
+| `plink_1RgXtrBgZ35gA9jqkFuZGDs8` | `910-admin-assistant` | archived $91 → grant access at current slug |
 
-**Extract to `src/components/PasswordInput.tsx`** as a reusable client component. API:
+Every other plink in `migration/plink-discovery.md` (58 plinks) → SKIP.
 
-```ts
-type Props = {
-  value: string;
-  onChange: (v: string) => void;
-  autoComplete: "current-password" | "new-password";
-  required?: boolean;
-  minLength?: number;
-  className?: string;  // class to apply to <input>; optional, default "auth-input" for auth-card forms, "settings-input" elsewhere
-  id?: string;
-  // No label — caller wraps in <label>.
-};
+## Live products table — slug → UUID (captured from prod Supabase)
+
+| slug | uuid | status | price_cents |
+|---|---|---|---|
+| `3d-made-easy` | `dcfbf8f4-f1aa-45ac-88d5-641cd8db47e4` | active | 9100 |
+| `910-admin-assistant` | `71fe20f3-fb15-45a8-8779-05f726dff748` | active | 29900 |
+| `910-sales-system` | `2dbae3c0-5168-43d9-94cb-d6200134f61b` | active | 29900 |
+| `four-horsemen-part-1` | `6366da90-609c-4619-a1c4-336c3f555752` | active | 9100 |
+| `four-horsemen-part-2` | `a143c6e7-41e0-483f-92a8-688204409aa3` | active | 9100 |
+| `instagram-masterclass` | `87b86c71-a927-4922-94d2-5c94a2644c61` | active | 9100 |
+| `jt-visuals-workshop` | `e4b9cc80-fc62-4c49-814e-301cece9019f` | active | 9100 |
+| `known-productions-workshop` | `a9d89a5c-1499-4d9d-99fd-b593333884ca` | active | 9100 |
+| `lucid-horizon-workshop` | `77815730-ba54-4583-b4db-34baf162311c` | active | 9100 |
+
+**All 9 slugs present and active.** No missing rows. No need to halt.
+
+## Schema constraints (from migrations 0001-0005)
+
+```sql
+-- public.customers
+create table customers (
+  id uuid default gen_random_uuid() primary key,
+  created_at timestamptz default now() not null,
+  email text not null unique,                    -- ← upsert key
+  full_name text,
+  stripe_customer_id text unique,
+  auth_user_id uuid references auth.users(id) on delete set null  -- nullable
+);
+
+-- public.customer_products
+create table customer_products (
+  id uuid default gen_random_uuid() primary key,
+  created_at timestamptz default now() not null,
+  customer_id uuid references customers(id) on delete cascade not null,
+  product_id uuid references products(id) on delete cascade not null,
+  stripe_session_id text,
+  amount_paid_cents integer,
+  unique(customer_id, product_id)               -- ← upsert key for grants
+);
 ```
 
-Internal state: `const [revealed, setRevealed] = useState(false);`. Renders an absolutely-positioned `<button type="button">` overlaid on the right edge of the input. Click toggles `type` between `"password"` and `"text"`. Lucide-react Eye / EyeOff icons.
+**Both tables have natural upsert keys:**
+- `customers.email` UNIQUE → upsert by email
+- `customer_products(customer_id, product_id)` UNIQUE → upsert per grant
 
-**Lucide-react NOT installed**. Plan adds: `npm install lucide-react`. Tree-shakable, named imports keep bundle small.
+`customer_products.stripe_session_id` is **not** unique (we don't have a session ID to track per migrated row anyway — the CSV has charge IDs, not session IDs). We'll store the charge ID in this column for traceability.
 
-**Indicator components** (signup-page-only and settings-change-password-only):
+## Bulk-grant approach
 
-- `<MinLengthIndicator value={password} min={8} />` — gray dot when value is empty, red ✗ when 0<len<8, green ✓ when len>=8.
-- `<MatchIndicator a={password} b={confirm} />` — null when `b` is empty, red ✗ when b !== a, green ✓ when b === a && b !== "".
+Per customer:
+1. `supabase.from("customers").upsert({ email, full_name, ... }, { onConflict: "email" })`
+   - Returns the `id` (existing or newly inserted)
+   - `auth_user_id` left NULL (per hard rule — migrated customers create their own auth account)
+2. For each purchase: `supabase.from("customer_products").upsert({ customer_id, product_id, stripe_session_id: charge_id, amount_paid_cents }, { onConflict: "customer_id,product_id", ignoreDuplicates: true })`
+   - `ignoreDuplicates` so re-runs don't update timestamps or amounts
 
-These are tiny 5-10 line inline components — plan colocates them in `PasswordInput.tsx` and exports them so signup/settings can import individually.
+**Idempotency:** `customers.email` upsert returns existing row on conflict; `customer_products` ignoreDuplicates skips known grants. Re-running the migration is a no-op.
 
-## Change 5 — Browser-side validation rules
+## Filter logic per spec (first match wins)
 
-Already present at the input level (`type="email"`, `required`, `minLength={8}`). The `disabled` Create Account button is the new piece — needs a `formValid` derived boolean:
+Order matters — first match short-circuits:
 
-```ts
-const isEmailLooking = (s: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s);
-const formValid =
-  fullName.trim().length > 0 &&
-  isEmailLooking(email.trim()) &&
-  password.length >= 8 &&
-  confirm === password;
-```
+| # | Filter | What it removes |
+|---|---|---|
+| a | `Status !== "Paid"` | refunds, failed, disputed, in-progress |
+| b | `Amount Refunded == Amount` | full-refund edge cases that slipped past Status |
+| c | `Payment Link ID` empty | invoice / manual / Connect charges |
+| d | `Payment Link ID` not in GRANT set | every plink not in the 13-entry mapping |
+| e | Email matches `/^(shayan\.lodhy\|slodhy.*)@gmail\.com$/i` OR equals `hello@studio910pb.com` | internal test purchases |
+| f (FLAG, don't drop) | Email == `atran3302@gmail.com` | flag for manual review |
 
-`<button … disabled={loading || !formValid}>`. CSS already covers `:disabled` (line 161 of sign-up page).
+Counters maintained per filter for the audit table.
 
-## Files to touch
+## Atran flag — quick scan
 
-| File | Action |
+`atran3302@gmail.com` appears once in the discovery file as the sample email for `four-horsemen-part-2` (active plink, 1 charge, dated 2026-05). Likely a real customer who bought Part 2 only. Will surface as a single review-queue row.
+
+## Customer-name fallback
+
+Per spec: use `Card Name` column (CSV header `Card Name`); fallback to email local-part if empty. Some Stripe exports also have `Customer Description` and `Shipping Name` — those are alternative sources but the spec is explicit, so `Card Name` only.
+
+## Dedup logic
+
+For each `(email_lower, slug)` pair, keep the row with the EARLIEST `Created date (UTC)`:
+- Same customer bought the same workshop multiple times (paid twice via different plinks, or refunded-and-rebought) → keep the first paid charge
+- Different customer, same email casing → already deduped via lowercase email key
+
+A customer with multiple distinct slugs gets multiple grants — that's expected (customer_products allows N grants per customer).
+
+## Files to create
+
+| File | Purpose |
 |---|---|
-| `package.json` + lock | npm install `lucide-react` |
-| `src/components/PasswordInput.tsx` | new — reusable input + 2 indicator components |
-| `src/app/account/(auth)/sign-up/page.tsx` | rewrite onSubmit to call new server action; replace 2× password inputs with `<PasswordInput>`; add indicators; add disabled button logic; remove info state/render/CSS |
-| `src/app/account/(auth)/sign-up/actions.ts` | replace `linkCustomerToAuthUser` with `signUpAndLink` (server-side signUp + link + redirect) |
-| `src/app/account/(auth)/login/page.tsx` | replace 1× password input with `<PasswordInput>` |
-| `src/app/account/(auth)/reset-password/page.tsx` | replace 2× password inputs with `<PasswordInput>` |
-| `src/app/account/(authed)/settings/forms.tsx` | replace 3× password inputs with `<PasswordInput>`; add indicators on new + confirm |
-
-`middleware.ts`: no change.
+| `migration/plink-mapping.json` | Source-of-truth mapping checked in alongside the data |
+| `scripts/migrate-stripe-customers.mjs` | Parser + review-file generator (Step 4) |
+| `migration/migration-review.md` | Human-readable audit before write phase (Step 4 output) |
+| `migration/migration-data.json` | Deduped customer + grant data (Step 4 output, Step 6 input) |
+| `scripts/apply-stripe-migration.mjs` | Bulk-grant executor (Step 6) |
 
 ## Risks / soft warnings
 
-1. **Server-action signUp + redirect**: Next.js `redirect()` throws `NEXT_REDIRECT`, which Next's runtime catches and turns into a 303 with new cookies. The Set-Cookie header is included automatically because `createServerClient`'s cookie adapter writes via `cookies().set()` during the signUp call. Verified pattern.
-2. **The browser form** still needs to handle the `success: true, needsSignIn: true` case (defensive). If email confirmation is unexpectedly enabled, the redirect doesn't fire and the form gets `{ needsSignIn: true }` — surface inline error, don't auto-redirect.
-3. **`lucide-react` bundle size**: tree-shaken named imports add ~1.5 KB per icon used. We use 2 (Eye, EyeOff) → minor.
-4. **Password input class**: caller passes `className`. Default to `"auth-input"`. Settings forms pass `"settings-input"`. The wrapper div needs CSS for relative positioning (so the eye button can be absolutely placed). Plan: `<PasswordInput>` renders a wrapper div with class `password-input-wrap` + scoped style block. Or applies the wrapper styling inline. Plan picks scoped `<style jsx>` per the existing pattern in this codebase (other auth pages embed styles).
-5. **Eye-icon button position**: `position: absolute; right: 12px; top: 50%; transform: translateY(-50%);`. The input gets `padding-right: 44px` to leave room for the icon. Touch target 36×36 px minimum.
-6. **`PasswordInput` is a client component** (uses useState). Marking with `"use client"` at top — but Next.js 15 will infer client-only for any file using hooks, so the directive is required.
-7. **Settings change-password form**: indicators apply ONLY to "New password" and "Confirm new password" — NOT the "Current password" field. Current password has no length requirement (matches whatever the user already has set).
-8. **Reset password page**: per spec, eye toggle goes on both fields. No length/match indicators called out for reset-password, but it has the same shape as signup change-password. Plan: keep consistent — apply MinLength + Match indicators on reset-password too. (Spec says "ALL password inputs" get eye toggle; spec only spells out indicators for sign-up and settings. Plan errs on consistency: same UX everywhere reduces cognitive load. Will flag this as a minor deviation/expansion.)
-9. **Form-validity gate** (disabled Create Account button): only on sign-up per spec. Login/reset/settings buttons remain enabled (they have their own loading/error handling). Plan respects spec.
-10. **Auto-redirect after settings password change**: spec says the settings form's password change re-uses signInWithPassword + updateUser. Current code in `forms.tsx` does this. Spec doesn't ask to change it. Plan: leave that flow as-is, only add eye toggle and indicators.
+1. **Card Name may be empty** for many older charges. Falling back to email local-part means some customers will be named e.g. "richmondarhin" — clean enough for now; user can rename in `/account/settings`.
+2. **`stripe_customer_id`** column on customers is unique. We have Stripe's `Customer ID` column in the CSV. Plan: populate it on insert when present; on conflict, don't touch (preserves whatever was already there from a real Stripe Checkout flow). This avoids unique-constraint conflicts when the same email had multiple Stripe customers historically.
+3. **`Amount` parsing**: Stripe export uses dollar format ("91.00"). Convert to cents via `Math.round(Number(amount) * 100)`. Edge case: empty/non-numeric `Amount` → log + skip (shouldn't happen for Status=Paid rows but defensive).
+4. **Amount Refunded** is a separate column. Compare `Number(amountRefunded) >= Number(amount)` for the full-refund check (uses ≥ to catch partial-refund edge cases that round to equal).
+5. **CSV column names** — the discovery file already cataloged them: `id, Created date (UTC), Amount, Amount Refunded, Currency, Description, Refunded date (UTC), Status, Card ID, Card Name, Customer ID, Customer Description, Customer Email, Shipping Name, ...`. Plan uses these exact names.
+6. **Pre-order Four Horsemen plink_1T2M0O*** — 20 charges, $91, dated 2026-02. Per user: grant Part 1 only. Customers who bought this got the **bundle pre-order** but only Part 1 has been published (Part 2 launched later via separate plink). Spec is locked; no judgment to apply.
+7. **Archived $91 Admin Assistant `1RgXtr*`** — 87 charges. These customers paid $91 for the original Admin Assistant. Current product is $299. Per user: grant access at the current slug. Doesn't matter that they paid 1/3 the current price — they get the same content.
+8. **No auth.users created.** Customers entries have `auth_user_id = NULL`. They sign up themselves later; the middleware self-heal links by email when they do.
+9. **Bulk size**: based on F1 numbers, the 13 GRANT plinks have these rough volumes — most are < 100 charges except `1Qf2Md*` (386) and `1QcbLs*` (140). Total target: ~1,000 grants across ~900 customers. Sequential upserts complete in seconds.
 
-## Open items requiring user decision
+## Open items
 
-- **Reset-password indicators**: spec is silent. Plan defaults to applying min-length + match indicators for consistency. Push back if you want them off there.
-- **Server-action vs. keep-client signUp**: spec is clear that signUp moves to server action. Plan complies. Restating for confirmation: the form will do `await signUpAndLink({...})` from `onSubmit`, the action throws `redirect("/account")` on success. Old `linkCustomerToAuthUser` export goes away.
+- **`atran3302@gmail.com`**: 1 row, Four Horsemen Part 2, 2026-05. The discovery file shows it as the sample email for the active part-2 plink. Likely a real customer (Tran is not on the test-account regex). Will surface in the review queue regardless — Shayan calls it.
+- **Customer-products `stripe_session_id` column**: spec says no session IDs available. We'll store the Stripe `id` (charge ID, prefix `ch_` or `py_`) in this column for traceability. The webhook stores actual session IDs (`cs_...`); migration uses charge IDs. They're distinguishable by prefix.
